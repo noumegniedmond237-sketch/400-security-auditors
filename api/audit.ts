@@ -1,19 +1,24 @@
-import { GoogleGenAI } from '@google/genai';
-import type { ScanResult, Language } from '../src/types';
-import {
-  responseSchema,
-  sanitizeTargetUrl,
-  buildSystemInstruction,
-  parseGeminiResponse,
-} from '../src/services/auditCore';
+import type { Language, ScanResult } from '../src/types';
 import { ApiError, isAbortError } from '../src/services/errors';
+import { sanitizeTargetUrl } from '../src/services/auditCore';
+import { runDeterministicScan, type RawFinding } from './scanner';
+import { explainFindings, synthesizeReport } from './explainer';
 
 /**
- * Vercel serverless function (Edge or Node) — production-safe audit proxy.
+ * Vercel serverless function (Edge or Node) — production-safe audit orchestrator.
  *
- * The browser POSTs `{ url, language }`; this function holds the GEMINI_API_KEY
- * as a server-side secret (configured in the Vercel project settings), calls
- * Gemini, validates the response, and returns `{ results }`.
+ * Pipeline:
+ *   1. validate URL
+ *   2. runDeterministicScan  — pure HTTP, no AI, deterministic
+ *   3. explainFindings       — IA only enriches the findings with prose
+ *   4. synthesizeReport      — IA only writes an executive summary
+ *
+ * The browser POSTs `{ url, language }`; the response is:
+ *   {
+ *     results:  ScanResult[],          // enriched findings (bilingual)
+ *     summary?: { fr, en },            // executive summary, optional
+ *     scanMeta: { url, durationMs, checksRun, mainStatus, partial }
+ *   }
  *
  * Deploy:
  *   1. Set GEMINI_API_KEY in your Vercel project's Environment Variables.
@@ -22,26 +27,23 @@ import { ApiError, isAbortError } from '../src/services/errors';
  * See docs/DEPLOYMENT.md for the full guide.
  */
 
-const MODEL = 'gemini-2.5-flash';
-
-// Lazily instantiate the client so cold starts don't pay the cost if the env
-// var is missing, and so the function fails with a clear message instead of a
-// crash at module load.
-let aiClient: GoogleGenAI | null = null;
-const getClient = (): GoogleGenAI => {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new ApiError('GEMINI_API_KEY is not set on the server.');
-  }
-  if (!aiClient) {
-    aiClient = new GoogleGenAI({ apiKey });
-  }
-  return aiClient;
-};
-
 interface AuditRequestBody {
   url?: string;
   language?: Language;
+}
+
+interface AuditResponse {
+  results: ScanResult[];
+  summary?: { fr: string; en: string };
+  scanMeta: {
+    url: string;
+    finalUrl: string;
+    isHttps: boolean;
+    durationMs: number;
+    checksRun: string[];
+    mainStatus: number;
+    partial: boolean;
+  };
 }
 
 const corsHeaders = {
@@ -80,28 +82,47 @@ export default async function handler(req: Request): Promise<Response> {
   if (!url) {
     return json(400, { error: 'Missing "url" in request body.' });
   }
+  const lang: Language = payload.language === 'fr' ? 'fr' : 'en';
+
+  let safeUrl: string;
+  try {
+    safeUrl = sanitizeTargetUrl(url);
+  } catch (error) {
+    const message = error instanceof ApiError ? error.message : 'Invalid URL.';
+    return json(400, { error: message });
+  }
 
   try {
-    const safeUrl = sanitizeTargetUrl(url);
+    // 1. Deterministic scan.
+    const scan = await runDeterministicScan(safeUrl);
 
-    const response = await getClient().models.generateContent({
-      model: MODEL,
-      contents: `Please perform a security audit on the following URL: ${safeUrl}`,
-      config: {
-        systemInstruction: buildSystemInstruction(),
-        responseMimeType: 'application/json',
-        responseSchema,
+    // 2. Enrich with the IA (best-effort: explainer falls back to static templates).
+    const results: ScanResult[] = await explainFindings(scan.findings as RawFinding[]);
+
+    // 3. Executive summary (best-effort: returns null on AI failure).
+    const summary = await synthesizeReport(results, lang);
+
+    const body: AuditResponse = {
+      results,
+      ...(summary ? { summary } : {}),
+      scanMeta: {
+        url: safeUrl,
+        finalUrl: scan.finalUrl,
+        isHttps: scan.isHttps,
+        durationMs: scan.durationMs,
+        checksRun: scan.checksRun,
+        mainStatus: scan.mainStatus,
+        partial: scan.partial,
       },
-    });
+    };
 
-    const results: ScanResult[] = parseGeminiResponse(response.text?.trim() ?? '');
-    return json(200, { results });
+    return json(200, body);
   } catch (error) {
     if (isAbortError(error)) {
       return json(499, { error: 'Scan cancelled.' });
     }
     console.error('[audit proxy] error:', error);
-    const message = error instanceof ApiError ? error.message : 'Failed to run the security audit.';
+    const message = error instanceof Error ? error.message : 'Failed to run the security audit.';
     return json(502, { error: message });
   }
 }

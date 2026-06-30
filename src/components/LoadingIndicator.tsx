@@ -1,76 +1,52 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Translation } from '../translations';
-
-interface UseTypewriterProps {
-  charsPerSecond?: number;
-  pauseMs?: number;
-}
-
-/**
- * Cycles through `messages`, typing each one out character by character.
- */
-const useTypewriter = (
-  messages: readonly string[],
-  { charsPerSecond = 50, pauseMs = 2000 }: UseTypewriterProps = {},
-) => {
-  const [messageIndex, setMessageIndex] = useState(0);
-  const [typedText, setTypedText] = useState('');
-
-  useEffect(() => {
-    setMessageIndex(0);
-    setTypedText('');
-  }, [messages]);
-
-  useEffect(() => {
-    if (messages.length === 0) return;
-
-    const safeIndex = Math.min(messageIndex, messages.length - 1);
-    const currentMessage = messages[safeIndex];
-    if (!currentMessage) return;
-
-    let timeoutId: number;
-
-    if (typedText.length < currentMessage.length) {
-      timeoutId = window.setTimeout(() => {
-        setTypedText(currentMessage.slice(0, typedText.length + 1));
-      }, 1000 / charsPerSecond);
-    } else {
-      timeoutId = window.setTimeout(() => {
-        setMessageIndex((prev) => (prev + 1) % messages.length);
-        setTypedText('');
-      }, pauseMs);
-    }
-
-    return () => clearTimeout(timeoutId);
-  }, [typedText, messageIndex, messages, charsPerSecond, pauseMs]);
-
-  return typedText;
-};
 
 interface LoadingIndicatorProps {
   t: Translation;
 }
 
+/**
+ * Honest loading indicator.
+ *
+ * The actual scan now runs server-side and we cannot stream real-time progress
+ * to the browser. Instead of the theatrical "hacking" typewriter that
+ * pretended to do things it did not, this component simply tells the user
+ * what kind of checks are being performed, and shows a skeleton placeholder
+ * for the report layout.
+ *
+ * If the proxy ever starts streaming progress (e.g. via SSE), this is where
+ * we would consume it.
+ */
 export const LoadingIndicator: React.FC<LoadingIndicatorProps> = ({ t }) => {
-  const displayText = useTypewriter(t.loadingMessages);
+  const steps = [
+    t.scanSteps.checkingHeaders,
+    t.scanSteps.readingRobots,
+    t.scanSteps.readingSitemap,
+    t.scanSteps.probingFiles,
+    t.scanSteps.checkingMethods,
+    t.scanSteps.enriching,
+    t.scanSteps.summarizing,
+  ];
 
   return (
     <div className="mt-6 animate-fade-in space-y-6" aria-live="polite" aria-busy="true">
-      {/* Terminal typing indicator */}
-      <div className="p-4 bg-gray-900/80 border border-blue-700 text-blue-300 rounded-md shadow-lg overflow-hidden">
+      {/* Honest progress card */}
+      <div className="p-4 bg-gray-900/80 border border-blue-700 text-blue-300 rounded-md shadow-lg">
         <div className="flex items-center">
-          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-400 mr-3"></div>
+          <div
+            className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-400 mr-3"
+            aria-hidden="true"
+          ></div>
           <p className="font-bold">{t.scanInProgress}</p>
         </div>
-        <div className="mt-3 text-sm h-6 font-mono">
-          <p>
-            {displayText}
-            <span className="blinking-cursor text-blue-400">_</span>
-          </p>
-        </div>
+        <ul className="mt-3 text-sm space-y-1 list-disc list-inside text-blue-200">
+          {steps.map((s) => (
+            <li key={s}>{s}</li>
+          ))}
+        </ul>
       </div>
 
-      {/* Skeleton UI for visual feedback */}
+      {/* Skeleton placeholder for the report layout */}
       <div className="space-y-4 opacity-50">
         <div className="flex justify-between items-center">
           <div className="h-8 bg-gray-800 rounded w-48 animate-pulse"></div>

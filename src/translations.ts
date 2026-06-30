@@ -131,6 +131,17 @@ export interface Translation {
   /** Honest disclaimer: the analysis is passive and heuristic. */
   passiveAnalysisNote: string;
   loadingMessages: readonly string[];
+  /** Honest, non-dramatic progress labels for the scan. */
+  scanSteps: {
+    connecting: string;
+    checkingHeaders: string;
+    readingRobots: string;
+    readingSitemap: string;
+    probingFiles: string;
+    checkingMethods: string;
+    enriching: string;
+    summarizing: string;
+  };
   severities: Record<Severity, string>;
   vulnerabilityDetails: Record<
     VulnerabilityType,
@@ -208,6 +219,16 @@ export const translations: { fr: Translation; en: Translation } = {
       "Déchiffrement des protocoles de l'ombre...",
       'Compilation du rapport de vulnérabilité...',
     ] as const,
+    scanSteps: {
+      connecting: 'Connexion à la cible…',
+      checkingHeaders: 'Vérification des en-têtes de sécurité HTTP…',
+      readingRobots: 'Lecture de robots.txt…',
+      readingSitemap: 'Lecture de sitemap.xml…',
+      probingFiles: 'Test des fichiers sensibles (.env, .git, sauvegardes)…',
+      checkingMethods: 'Vérification des méthodes HTTP autorisées…',
+      enriching: 'Enrichissement des résultats par IA…',
+      summarizing: 'Génération du résumé exécutif…',
+    },
     severities: {
       [Severity.Info]: 'INFO',
       [Severity.Low]: 'FAIBLE',
@@ -315,6 +336,16 @@ export const translations: { fr: Translation; en: Translation } = {
       'Decrypting shadow protocols...',
       'Compiling vulnerability report...',
     ] as const,
+    scanSteps: {
+      connecting: 'Connecting to target…',
+      checkingHeaders: 'Checking HTTP security headers…',
+      readingRobots: 'Reading robots.txt…',
+      readingSitemap: 'Reading sitemap.xml…',
+      probingFiles: 'Probing sensitive files (.env, .git, backups)…',
+      checkingMethods: 'Checking allowed HTTP methods…',
+      enriching: 'Enriching findings with AI…',
+      summarizing: 'Generating executive summary…',
+    },
     severities: {
       [Severity.Info]: 'INFO',
       [Severity.Low]: 'LOW',

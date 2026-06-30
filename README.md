@@ -1,11 +1,9 @@
 # 400 Security Auditors
 
 An **educational** tool that performs a **passive, non-destructive** security
-audit of a website using Google Gemini AI. It inspects publicly accessible
-information (HTTP headers, `robots.txt`, `sitemap.xml`, page source) to identify
-common weaknesses — missing security headers, sensitive file exposure, reflected
-XSS / SQLi risk patterns, clickjacking — and presents the findings in a
-hacker-themed bilingual (FR/EN) interface.
+audit of a website. A deterministic scanner does the real HTTP checks; the
+AI only serves to translate the raw findings into clear bilingual (FR/EN)
+prose and to produce a short executive summary.
 
 > ⚠️ **Legal & ethical use only.** This tool must only be used on sites you own
 > or are explicitly authorized to test. You are solely responsible for your use
@@ -13,8 +11,15 @@ hacker-themed bilingual (FR/EN) interface.
 
 ## Features
 
-- **Passive AI analysis** powered by Gemini (`gemini-2.5-flash`), with a strict
-  JSON response schema validated at runtime with [Zod](https://zod.dev).
+- **Deterministic scanner** (no AI): checks HTTP security headers, `robots.txt`,
+  `sitemap.xml`, sensitive file exposure (`/.env`, `/.git`, backups, …),
+  allowed HTTP methods (`OPTIONS`), technology stack. Same URL → same
+  findings, every time.
+- **AI as explainer**: each finding is enriched with a bilingual title,
+  description and remediation. Falls back to static bilingual templates
+  automatically if the AI is unavailable.
+- **Executive synthesis**: optional 2-3 sentence bilingual summary of the
+  overall risk posture.
 - **Bilingual UI** (French / English) with a glitch transition.
 - **Visual summary**: severity distribution bar chart + vulnerability-type
   breakdown.
@@ -24,27 +29,56 @@ hacker-themed bilingual (FR/EN) interface.
   `prefers-reduced-motion`).
 - **Cancellable scans** — the AbortSignal is forwarded to the SDK so "Cancel"
   truly aborts the in-flight request.
-- **JSON export** of the full report.
+- **JSON / Markdown export** of the full report.
+- **Server-only API key** via Vercel Edge proxy — the Gemini key never ships
+  to the browser.
 
 ## Tech stack
 
-React 19 · TypeScript · Vite 6 · Tailwind CSS 3 · Vitest · ESLint · Prettier
+React 19 · TypeScript · Vite 6 · Tailwind CSS 3 · Vitest · ESLint · Prettier ·
+Zod · Google Gemini API (via `@google/genai`)
+
+## Architecture
+
+```
+[Browser]
+   │  POST { url, language }      (NO API key ever leaves the server)
+   ▼
+[/api/audit]  Vercel Edge function (api/audit.ts)
+   │
+   ├─► runDeterministicScan (api/scanner.ts)         ← real HTTP, no AI
+   │     headers · robots.txt · sitemap.xml · sensitive files
+   │     OPTIONS · tech stack · main reachability
+   │
+   ├─► explainFindings (api/explainer.ts)            ← AI only, with fallback
+   │     bilingual titles, descriptions, remediations
+   │
+   └─► synthesizeReport (api/explainer.ts)           ← optional, with fallback
+         2-3 sentence executive summary (FR + EN)
+```
 
 ## Getting started
 
-**Prerequisites:** Node.js 20+.
+**Prerequisites:** Node.js 20+ and a Gemini API key
+(<https://aistudio.google.com/app/apikey>).
+
+The proxy is **mandatory**. The browser no longer calls Gemini directly.
 
 ```bash
 # 1. Install dependencies
 npm install
 
-# 2. Configure your Gemini API key
+# 2. Configure the proxy
 cp .env.example .env.local
-#   then edit .env.local and set GEMINI_API_KEY=...
-#   Get a key from: https://aistudio.google.com/app/apikey
-
-# 3. Run the dev server
+#   then edit .env.local:
+#     VITE_AUDIT_API_URL=/api/audit
+#     GEMINI_API_KEY=...                # used server-side by the proxy
+#
+# 3. Run both the Vite dev server and the proxy
+#    (Vercel dev, Netlify dev, or any Edge-compatible Node host)
 npm run dev
+
+# In production, just deploy — Vercel auto-detects the `api/` directory.
 ```
 
 The app runs at http://localhost:3000.
@@ -67,44 +101,49 @@ The app runs at http://localhost:3000.
 ## Project structure
 
 ```
-├── App.tsx                  # Root component (composition of hooks/components)
-├── api/audit.ts             # ⚡ Vercel Edge proxy (production-safe mode)
-├── components/              # Presentational React components
-│   ├── ResultFilters.tsx    #   severity/type/search filters
-│   └── ScanHistory.tsx      #   persisted scan history panel
-├── hooks/                   # useScan, useLanguage, useScanHistory
-├── services/                # auditCore (shared), geminiService, Zod, errors
-├── utils/                   # audio (mute), focus trap, export, history, filters
-├── tests/                   # Vitest unit tests (35)
-├── translations.ts          # FR/EN strings
-├── docs/DEPLOYMENT.md       # ⚠️ Read before deploying: API key security
-└── .github/workflows/ci.yml # CI: lint → typecheck → test → build
+├── api/                          # Server-only
+│   ├── audit.ts                  #   Vercel Edge orchestrator (scanner → explainer → response)
+│   ├── scanner.ts                #   Deterministic HTTP checks (no AI)
+│   └── explainer.ts              #   AI wrapper + bilingual static fallback templates
+├── src/
+│   ├── App.tsx                   #   Root component + router + providers
+│   ├── components/               #   React UI (Header, ResultsDisplay, HackerTransition, …)
+│   ├── context/                  #   LanguageContext (FR/EN)
+│   ├── hooks/                    #   useScan, useScanHistory
+│   ├── pages/                    #   HomePage, HistoryPage
+│   ├── services/                 #   auditCore (shared), geminiService (proxy only), Zod, errors
+│   ├── utils/                    #   audio (mute), focus trap, export, history, filters
+│   ├── translations.ts           #   FR/EN UI strings
+│   └── index.tsx · index.css
+├── tests/                        # Vitest unit tests (55)
+│   ├── scanner.test.ts           #   mocked fetch → deterministic findings
+│   ├── explainer.test.ts         #   mocked Gemini → enriched findings + fallback
+│   ├── validation.test.ts · errors.test.ts · filterResults.test.ts
+│   └── scanHistory.test.ts · useTypewriter.test.ts
+├── docs/DEPLOYMENT.md            # Read before deploying: API key security, scanner catalogue
+└── .github/workflows/ci.yml      # CI: lint → typecheck → test → build
 ```
 
-## Two execution modes
+## Limitations (read me)
 
-| Mode   | When to use                  | Key location  | How to enable                                             |
-| ------ | ---------------------------- | ------------- | --------------------------------------------------------- |
-| direct | Local dev / educational      | Client bundle | `GEMINI_API_KEY` in `.env.local`                          |
-| proxy  | Public production deployment | Server secret | `VITE_AUDIT_API_URL=/api/audit` + server `GEMINI_API_KEY` |
+This tool is **honest about what it can and cannot detect**.
 
-The proxy mode is strongly recommended for any public deployment — see
-**[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**.
+- **XSS and SQL injection are NOT auto-detected.** A passive scan cannot
+  reliably detect these categories — active probing (with payloads) would
+  be required. The categories remain in the `VulnerabilityType` enum for
+  future use.
+- **The scanner is limited to the configured paths.** It probes the home
+  page, `robots.txt`, `sitemap.xml`, a fixed list of sensitive paths
+  (`/.env`, `/.git/config`, `/wp-config.php.bak`, `/backup.zip`,
+  `/phpinfo.php`, `/server-status`, `/server-info`, `/.htaccess`,
+  `/crossdomain.xml`). It does not crawl the site or brute-force paths.
+- **No authentication.** The scanner only requests public resources.
+- **The AI never invents findings.** It only reformulates facts the
+  scanner has already proven. If the AI fails, the application silently
+  uses static bilingual templates so the report is always produced.
 
-## ⚠️ Security: read this before deploying
+## Security: read this before deploying
 
-This is a **client-side-only** app: the `GEMINI_API_KEY` is inlined into the
-JavaScript bundle and is therefore **visible to anyone** who opens the deployed
-site's DevTools. That is fine for local/educational use but **not** for a public
-production deployment.
-
-To deploy safely, proxy the request through a backend that holds the key as a
-server-side secret. Full guidance (serverless example, defense-in-depth, and a
-self-security checklist) is in **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**.
-
-## How it works (honestly)
-
-The analysis is **heuristic and AI-based**. The model reasons about the target
-URL from its training data and the prompt; it does **not** always fetch live
-headers or perform real requests. Treat the findings as a learning aid and a
-checklist, not as a definitive penetration test.
+The Gemini API key is held **server-side only**. See
+**[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** for the deployment guide,
+defense-in-depth recommendations, and a self-security checklist.
