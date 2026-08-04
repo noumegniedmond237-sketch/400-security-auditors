@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+body {
+  font-family: 'Fira Code', monospace;
+}
+
+.blinking-cursor {
+  animation: blink 1s step-end infinite;
+}
+@keyframes blink {
+  from, to { opacity: 1 }
+  50% { opacity: 0 }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.3s ease-out forwards;
+}
+.animate-fade-out {
+  animation: fade-out 0.3s ease-in forwards;
+}
+.animate-slide-in-up {
+  animation: slide-in-up 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+.animate-press-down {
+  transition: transform 0.1s ease-out;
+}
+.animate-press-down:active {
+  transform: scale(0.95);
+}
+
+@keyframes fade-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes fade-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.95); }
+}
+@keyframes slide-in-up {
+  from {
+    transform: translateY(50px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/* Hacker Transition Animation */
+@keyframes overlay-fade {
+  0%, 100% { opacity: 0; }
+  10%, 90% { opacity: 1; }
+}
+
+@keyframes scanline-move {
+  from { background-position: 0 0; }
+  to { background-position: 0 100%; }
+}
+
+@keyframes text-glitch-bg {
+  0%   { content: "INITIALIZING..."; color: #ff00ff; }
+  10%  { content: "バイパスする..."; transform: translate(-2px, 2px); }
+  20%  { content: "ROUTING..."; color: #00ffff; }
+  30%  { content: "ACCESSING... 깨진"; transform: translate(2px, -2px); }
+  40%  { content: "PROTOCOLE_CHANGÉ"; }
+  50%  { content: "DECRYPTING..."; color: #ffff00; transform: skew(-5deg, -5deg); }
+  60%  { content: "भाषा स्विच..."; }
+  70%  { content: "RENDERING_UI..."; color: #00ff00; transform: none; }
+  80%  { content: "SYSTEM_REBOOT"; }
+  90%  { content: "COMPLETE"; }
+  100% { content: ""; }
+}
+
+.hacker-overlay {
+  background: radial-gradient(circle, rgba(0, 50, 20, 0.4) 0%, rgba(0, 0, 0, 0.8) 70%);
+  opacity: 0;
+  animation: overlay-fade 1s ease-in-out;
+  overflow: hidden;
+}
+
+.hacker-overlay::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 200%;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0, 255, 136, 0.1),
+    rgba(0, 255, 136, 0.1) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+  animation: scanline-move 0.5s linear infinite;
+}
+
+.hacker-overlay::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 2rem;
+  font-weight: 700;
+  color: #0f0;
+  text-shadow: 0 0 5px #0f0, 0 0 15px #0f0, 0 0 30px #0f0;
+  animation: text-glitch-bg 1s steps(1, end);
+}
