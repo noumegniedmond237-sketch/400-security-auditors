@@ -1,6 +1,0 @@
-{
-  "name": "400 Security Auditors",
-  "description": "An educational tool that performs a basic, non-destructive security audit of a website using AI. It identifies common vulnerabilities like missing security headers, exposed files, and potential for XSS or SQLi, presenting findings in a hacker-themed interface.",
-  "requestFramePermissions": [],
-  "majorCapabilities": []
-}
