@@ -24,21 +24,30 @@ export interface SecurityAuditOutput {
  * Étape 1 : Collecte les données et exécute le moteur de règles déterministe backend.
  */
 async function analyzeTarget(targetUrl: string, signal: AbortSignal): Promise<AnalyzeApiResponse> {
-  const response = await fetch('/api/analyze', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url: targetUrl }),
-    signal,
-  });
+  let response: Response;
+  try {
+    response = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: targetUrl }),
+      signal,
+    });
+  } catch (fetchErr: unknown) {
+    if (fetchErr instanceof Error && fetchErr.name === 'AbortError') {
+      throw fetchErr;
+    }
+    console.error('[Audit] Backend inaccessible:', fetchErr);
+    throw new Error('BACKEND_UNAVAILABLE');
+  }
 
   if (!response.ok) {
     const errData = (await response.json().catch(() => ({}))) as { error?: string };
-    throw new Error(errData.error || `Backend error: ${response.status}`);
+    throw new Error(errData.error || `Erreur serveur HTTP ${response.status}`);
   }
 
   const result = (await response.json()) as AnalyzeApiResponse;
   if (!result.success) {
-    throw new Error(result.error || 'Backend analysis failed');
+    throw new Error(result.error || 'L\'analyse du backend a échoué');
   }
   return result;
 }
@@ -53,24 +62,29 @@ async function interpretFindings(
   language: 'fr' | 'en',
   signal: AbortSignal
 ): Promise<ScanResult[]> {
-  const response = await fetch('/api/interpret', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ rawFindings, collectedData, language }),
-    signal,
-  });
+  try {
+    const response = await fetch('/api/interpret', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rawFindings, collectedData, language }),
+      signal,
+    });
 
-  if (!response.ok) {
-    // Si l'endpoint échoue, fallback sur les rawFindings locaux
-    console.warn('[Audit] Interpret endpoint returned error, using raw deterministic findings.');
+    if (!response.ok) {
+      console.warn('[Audit] L\'endpoint d\'interprétation a renvoyé une erreur, utilisation des résultats déterministes bruts.');
+      return rawFindings;
+    }
+
+    const result = (await response.json()) as { success: boolean; results: ScanResult[] };
+    if (!result.success || !Array.isArray(result.results)) {
+      return rawFindings;
+    }
+    return result.results;
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') throw err;
+    console.warn('[Audit] Erreur lors de l\'interprétation IA, utilisation du fallback déterministe:', err);
     return rawFindings;
   }
-
-  const result = (await response.json()) as { success: boolean; results: ScanResult[] };
-  if (!result.success || !Array.isArray(result.results)) {
-    return rawFindings;
-  }
-  return result.results;
 }
 
 /**
@@ -81,44 +95,30 @@ export const runSecurityAudit = async (
   language: 'fr' | 'en',
   signal: AbortSignal
 ): Promise<SecurityAuditOutput> => {
-  try {
-    if (signal.aborted) {
-      throw new DOMException('Scan cancelled', 'AbortError');
-    }
-
-    const analyzeRes = await analyzeTarget(targetUrl, signal).catch((fetchErr: unknown) => {
-      if (fetchErr instanceof Error && fetchErr.name === 'AbortError') throw fetchErr;
-      console.error('[Audit] Backend unreachable:', fetchErr);
-      throw new Error('BACKEND_UNAVAILABLE');
-    });
-
-    if (signal.aborted) {
-      throw new DOMException('Scan cancelled', 'AbortError');
-    }
-
-    const rawFindings = analyzeRes.rawFindings || [];
-    const detectedTechnologies = analyzeRes.detectedTechnologies || [];
-    const collectedData = analyzeRes.data || {};
-
-    // Si aucune vulnérabilité n'a été détectée par les règles, inutile d'appeler l'IA
-    if (rawFindings.length === 0) {
-      return { results: [], detectedTechnologies };
-    }
-
-    const finalResults = await interpretFindings(rawFindings, collectedData, language, signal);
-
-    return {
-      results: finalResults,
-      detectedTechnologies,
-    };
-  } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw error;
-    }
-    console.error('[Audit] Error during security audit:', error);
-    if (error instanceof Error && error.message === 'BACKEND_UNAVAILABLE') {
-      throw error;
-    }
-    throw new Error('API_ERROR');
+  if (signal.aborted) {
+    throw new DOMException('Scan cancelled', 'AbortError');
   }
+
+  // Effectuer l'analyse backend (lève BACKEND_UNAVAILABLE si le serveur est injoignable, ou Error(msg) si erreur API)
+  const analyzeRes = await analyzeTarget(targetUrl, signal);
+
+  if (signal.aborted) {
+    throw new DOMException('Scan cancelled', 'AbortError');
+  }
+
+  const rawFindings = analyzeRes.rawFindings || [];
+  const detectedTechnologies = analyzeRes.detectedTechnologies || [];
+  const collectedData = analyzeRes.data || {};
+
+  // Si aucune vulnérabilité n'a été détectée par les règles, inutile d'appeler l'IA
+  if (rawFindings.length === 0) {
+    return { results: [], detectedTechnologies };
+  }
+
+  const finalResults = await interpretFindings(rawFindings, collectedData, language, signal);
+
+  return {
+    results: finalResults,
+    detectedTechnologies,
+  };
 };

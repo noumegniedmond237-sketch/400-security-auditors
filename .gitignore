@@ -11,11 +11,17 @@ node_modules
 dist
 dist-ssr
 *.local
+.zcode/
 
 # Secrets d'environnement
 .env
 .env.*
 !.env.example
+
+# Electron / Installeur
+installer/
+build/icon.ico
+build/icon-256.png
 
 # Editor directories and files
 .vscode/*

@@ -1,15 +1,21 @@
 {
   "name": "400-security-auditors",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "description": "Outil éducatif d'audit de sécurité web (Analyse HTTP déterministe + Vulgarisation par IA)",
+  "author": "400 Security Auditors",
   "type": "module",
+  "main": "electron/main.js",
   "scripts": {
     "dev": "vite",
     "server": "node server.js",
     "dev:all": "concurrently --names \"VITE,API\" --prefix-colors \"cyan,green\" \"npm run dev\" \"npm run server\"",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "electron:dev": "concurrently --names \"VITE,API,ELECTRON\" --prefix-colors \"cyan,green,yellow\" \"npm run dev\" \"npm run server\" \"wait-on http://127.0.0.1:3000 && electron .\"",
+    "electron:build": "npm run build && electron-builder --win --x64",
+    "dist:msi": "npm run build && electron-builder --win --x64"
   },
   "dependencies": {
     "@google/genai": "^1.16.0",
@@ -26,8 +32,57 @@
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.0.0",
+    "electron": "^43.2.0",
+    "electron-builder": "^26.15.3",
     "tailwindcss": "^4.3.3",
     "typescript": "~5.8.2",
-    "vite": "^6.2.0"
+    "vite": "^6.2.0",
+    "wait-on": "^9.1.0"
+  },
+  "build": {
+    "appId": "com.400security.auditors",
+    "productName": "400 Security Auditors",
+    "directories": {
+      "output": "installer"
+    },
+    "files": [
+      "dist/**/*",
+      "server/**/*",
+      "server.js",
+      "electron/**/*",
+      "build/**/*",
+      "node_modules/**/*",
+      "package.json",
+      ".env.example"
+    ],
+    "extraResources": [],
+    "asar": false,
+    "win": {
+      "target": [
+        {
+          "target": "msi",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "400Security-Auditors-${version}.${ext}"
+    },
+    "msi": {
+      "oneClick": false,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "400 Security Auditors"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "400 Security Auditors"
+    }
   }
 }
