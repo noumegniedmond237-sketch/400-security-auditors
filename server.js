@@ -6,13 +6,12 @@ import dns from 'dns/promises';
 import net from 'net';
 import path from 'path';
 import fs from 'fs';
-import { URL, fileURLToPath } from 'url';
+import { URL } from 'url';
 import rateLimit from 'express-rate-limit';
 import { GoogleGenAI, Type } from '@google/genai';
 import { runRulesEngine } from './server/lib/rulesEngine.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const currentDir = typeof __dirname !== 'undefined' ? __dirname : process.cwd();
 
 /**
  * Démarre le serveur Express d'analyse de sécurité.
@@ -127,7 +126,7 @@ export function startExpressServer(options = {}) {
   // Requêtes HTTP vers la cible
   // ---------------------------------------------------------------------------
   const TIMEOUT_MS = 10000;
-  const MAX_BODY_SIZE = 100 * 1024; // 100KB max pour le HTML source
+  const MAX_BODY_SIZE = 100 * 1024;
 
   function fetchUrl(targetUrl, method = 'GET', followRedirects = true, extraHeaders = {}, redirectCount = 0) {
     return new Promise((resolve, reject) => {
@@ -588,17 +587,43 @@ Please rephrase and translate these exact findings into clear, educational ${out
   });
 
   // ---------------------------------------------------------------------------
-  // Mode Electron / Production : servir le frontend buildé (dist/)
+  // Mode Electron / Production : servir le frontend buildé (dist/) (ASAR-compatible)
   // ---------------------------------------------------------------------------
-  const distPath = options.distPath || path.join(__dirname, 'dist');
+  const distPath = options.distPath || path.join(currentDir, 'dist');
   if (fs.existsSync(distPath)) {
-    app.use(express.static(distPath));
-    app.get('*', (req, res) => {
-      if (!req.path.startsWith('/api')) {
-        res.sendFile(path.join(distPath, 'index.html'));
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      if (req.path.startsWith('/api')) return next();
+
+      let reqPath = req.path === '/' ? '/index.html' : req.path;
+      let filePath = path.join(distPath, reqPath);
+
+      if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+        filePath = path.join(distPath, 'index.html');
+      }
+
+      try {
+        const content = fs.readFileSync(filePath);
+        const ext = path.extname(filePath).toLowerCase();
+        const mimeTypes = {
+          '.html': 'text/html; charset=UTF-8',
+          '.js': 'application/javascript; charset=UTF-8',
+          '.css': 'text/css; charset=UTF-8',
+          '.json': 'application/json; charset=UTF-8',
+          '.svg': 'image/svg+xml',
+          '.png': 'image/png',
+          '.ico': 'image/x-icon',
+          '.wav': 'audio/wav',
+          '.woff2': 'font/woff2',
+        };
+        const contentType = mimeTypes[ext] || 'application/octet-stream';
+        res.setHeader('Content-Type', contentType);
+        return res.send(content);
+      } catch {
+        return next();
       }
     });
-    console.log(`[API] Frontend statique servi depuis ${distPath}`);
+    console.log(`[API] Frontend statique servi (ASAR-compatible) depuis ${distPath}`);
   }
 
   const server = app.listen(PORT, () => {
@@ -611,6 +636,6 @@ Please rephrase and translate these exact findings into clear, educational ${out
 // ---------------------------------------------------------------------------
 // Permet le lancement direct via `node server.js` en CLI
 // ---------------------------------------------------------------------------
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('server.js')) {
+if (typeof process !== 'undefined' && process.argv[1]?.endsWith('server.js')) {
   startExpressServer();
 }

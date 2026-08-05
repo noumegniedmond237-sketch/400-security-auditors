@@ -5,15 +5,16 @@
   "description": "Outil éducatif d'audit de sécurité web (Analyse HTTP déterministe + Vulgarisation par IA)",
   "author": "400 Security Auditors",
   "type": "module",
-  "main": "electron/main.js",
+  "main": "dist-electron/main.cjs",
   "scripts": {
     "dev": "vite",
     "server": "node server.js",
     "dev:all": "concurrently --names \"VITE,API\" --prefix-colors \"cyan,green\" \"npm run dev\" \"npm run server\"",
-    "build": "vite build",
+    "build:backend": "node scripts/bundle-backend.js",
+    "build": "vite build && npm run build:backend",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "electron:dev": "concurrently --names \"VITE,API,ELECTRON\" --prefix-colors \"cyan,green,yellow\" \"npm run dev\" \"npm run server\" \"wait-on http://127.0.0.1:3000 && electron .\"",
+    "electron:dev": "npm run build:backend && concurrently --names \"VITE,API,ELECTRON\" --prefix-colors \"cyan,green,yellow\" \"npm run dev\" \"npm run server\" \"wait-on http://127.0.0.1:3000 && electron .\"",
     "electron:build": "npm run build && electron-builder --win --x64",
     "dist:msi": "npm run build && electron-builder --win --x64"
   },
@@ -34,6 +35,7 @@
     "@vitejs/plugin-react": "^5.0.0",
     "electron": "^43.2.0",
     "electron-builder": "^26.15.3",
+    "esbuild": "^0.25.12",
     "tailwindcss": "^4.3.3",
     "typescript": "~5.8.2",
     "vite": "^6.2.0",
@@ -47,16 +49,12 @@
     },
     "files": [
       "dist/**/*",
-      "server/**/*",
-      "server.js",
-      "electron/**/*",
-      "build/**/*",
-      "node_modules/**/*",
-      "package.json",
-      ".env.example"
+      "dist-electron/**/*",
+      "build/icon.ico",
+      "package.json"
     ],
     "extraResources": [],
-    "asar": false,
+    "asar": true,
     "win": {
       "target": [
         {

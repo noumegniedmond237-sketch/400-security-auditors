@@ -8,15 +8,12 @@ import { app, BrowserWindow, shell, Menu } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import net from 'net';
-import { fileURLToPath } from 'url';
 import http from 'http';
 import { startExpressServer } from '../server.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
 /** Racine du projet (fonctionne en dev et en prod packagé). */
-const appRoot = path.resolve(__dirname, '..');
+const appDir = typeof __dirname !== 'undefined' ? __dirname : process.cwd();
+const appRoot = path.resolve(appDir, '..');
 
 /** Dossier utilisateur persistant (%APPDATA%/400 Security Auditors). */
 const userData = app.getPath('userData');
@@ -114,6 +111,7 @@ async function initBackend() {
 
 function createWindow() {
   const iconPath = path.join(appRoot, 'build', 'icon.ico');
+  const preloadPath = path.join(appDir, 'preload.cjs');
 
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -124,7 +122,7 @@ function createWindow() {
     backgroundColor: '#000000',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      preload: fs.existsSync(preloadPath) ? preloadPath : path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
@@ -134,7 +132,6 @@ function createWindow() {
 
   Menu.setApplicationMenu(null);
 
-  // Gestion des échecs de chargement avec retry
   mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
     console.error(`[Electron] Failed to load URL ${validatedURL}: ${errorDescription} (${errorCode})`);
     setTimeout(() => {
