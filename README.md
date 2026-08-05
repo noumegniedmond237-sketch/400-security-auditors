@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🛡️ 400 Security Auditors
+<img src="./public/favicon.svg" width="64" height="64" alt="400 Security Auditors Logo" />
+
+# 400 Security Auditors
 
 **Auditeur de Sécurité Web Hybride & Pédagogique (Engine Déterministe + Explication IA)**
 
